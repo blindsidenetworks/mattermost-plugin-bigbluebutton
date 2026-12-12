@@ -33,6 +33,8 @@ import (
 	"github.com/segmentio/ksuid"
 )
 
+var errMeetingPostPermissionDenied = errors.New("not authorized to create a meeting in this channel")
+
 const (
 	// KV Store key prefixes.
 	prefixMeeting     = "m_"
@@ -131,6 +133,11 @@ func (p *Plugin) createStartMeetingPost(userId string, channelId string, m *data
 	// If config page is not set uh oh.
 	if err := config.IsValid(); err != nil {
 		return err
+	}
+	channelMember, appErr := p.API.GetChannelMember(channelId, userId)
+	if appErr != nil || channelMember == nil || !p.API.HasPermissionToChannel(userId, channelId, model.PermissionCreatePost) {
+		p.API.LogError("User is not allowed to create a meeting post in channel", "channelID", channelId, "userID", userId)
+		return errMeetingPostPermissionDenied
 	}
 
 	post := &model.Post{

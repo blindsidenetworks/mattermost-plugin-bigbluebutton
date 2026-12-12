@@ -144,7 +144,13 @@ func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (*mo
 		)
 	}
 
-	_ = p.createStartMeetingPost(args.UserId, args.ChannelId, meetingpointer)
+	if err := p.createStartMeetingPost(args.UserId, args.ChannelId, meetingpointer); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errMeetingPostPermissionDenied) {
+			status = http.StatusForbidden
+		}
+		return nil, model.NewAppError("ExecuteCommand", "Unable to create a meeting in this channel", nil, err.Error(), status)
+	}
 	if err := p.SaveMeeting(meetingpointer); err != nil {
 		return nil, model.NewAppError("ExecuteCommand", "Unable so save meeting", nil, err.Error(), http.StatusInternalServerError)
 	}
