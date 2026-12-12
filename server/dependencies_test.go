@@ -41,6 +41,12 @@ func (a *dependencyTestAPI) CreatePost(post *model.Post) (*model.Post, *model.Ap
 func (a *dependencyTestAPI) GetChannel(id string) (*model.Channel, *model.AppError) {
 	return &model.Channel{Id: id, Name: "alice__bob", Type: model.ChannelTypeDirect}, nil
 }
+func (a *dependencyTestAPI) GetChannelMember(channelID, userID string) (*model.ChannelMember, *model.AppError) {
+	return &model.ChannelMember{ChannelId: channelID, UserId: userID}, nil
+}
+func (a *dependencyTestAPI) HasPermissionToChannel(userID, channelID string, permission *model.Permission) bool {
+	return true
+}
 
 func TestSDKPluginLifecycle(t *testing.T) {
 	api := &dependencyTestAPI{}

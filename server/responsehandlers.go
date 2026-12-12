@@ -238,8 +238,15 @@ func (p *Plugin) handleCreateMeeting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// creates the start meeting post
-	_ = p.createStartMeetingPost(request.UserId, request.ChannelId, meetingpointer)
+	// Create the meeting post only when the authenticated user has channel access.
+	if err := p.createStartMeetingPost(request.UserId, request.ChannelId, meetingpointer); err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errMeetingPostPermissionDenied) {
+			status = http.StatusForbidden
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
 
 	// add our newly created meeting to our array of meetings
 	if saveMeetingErr := p.SaveMeeting(meetingpointer); saveMeetingErr != nil {
