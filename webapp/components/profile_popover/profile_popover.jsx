@@ -38,8 +38,19 @@ export default class ProfilePopover extends React.PureComponent {
 		e.preventDefault();
 		const dispatch = window.store.dispatch;
 		Client4.setUrl(this.props.siteURL);
-		const result = await ChannelActions.createDirectChannel(this.props.user.id, this.props.cur_user.id)(dispatch, this.props.state);
-		await this.props.actions.startMeeting(result.data.id, '', this.props.cur_user.username + ' ' + this.props.user.username);
+		try {
+			const result = await ChannelActions.createDirectChannel(this.props.user.id, this.props.cur_user.id)(dispatch, this.props.state);
+			const channelID = result?.data?.id;
+			if (!channelID) {
+				return;
+			}
+			const meetingResult = await this.props.actions.startMeeting(channelID, true, this.props.cur_user.username + ' ' + this.props.user.username);
+			if (meetingResult?.error) {
+				return;
+			}
+		} catch (error) {
+			return;
+		}
 		window.location = href;
 	};
 

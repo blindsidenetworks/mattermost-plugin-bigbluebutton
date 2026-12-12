@@ -34,12 +34,9 @@ type Configuration struct {
 }
 
 func (c Configuration) AsMap() map[string]interface{} {
-	// Only public flags may be sent to browser clients over websocket events.
+	// Only settings consumed by browser clients may be sent over websocket events.
 	return map[string]interface{}{
-		"ADMINONLY":            c.AdminOnly,
-		"PROCESS_RECORDINGS":   c.ProcessRecordings,
-		"ALLOW_RECORDINGS":     c.AllowRecordings,
-		"ALLOW_EXTERNAL_USERS": c.AllowExternalUsers,
+		"ALLOW_RECORDINGS": c.AllowRecordings,
 	}
 }
 
@@ -53,9 +50,12 @@ func (p *Plugin) OnConfigurationChange() error {
 
 	oldConfig := p.config()
 
-	// close running job if process recording is turned off
-	if oldConfig != nil && (oldConfig.ProcessRecordings && !newConfig.ProcessRecordings) && p.job != nil {
-		p.job.Close()
+	wasProcessingRecordings := oldConfig != nil && oldConfig.ProcessRecordings
+	if wasProcessingRecordings && !newConfig.ProcessRecordings && p.job != nil {
+		if err := p.job.Close(); err != nil {
+			return err
+		}
+		p.job = nil
 	}
 
 	if p.configuration.Load() != nil {
@@ -64,6 +64,9 @@ func (p *Plugin) OnConfigurationChange() error {
 
 	// stores the config in an `Atomic.Value` place
 	p.configuration.Store(&newConfig)
+	if oldConfig != nil && !wasProcessingRecordings && newConfig.ProcessRecordings {
+		return p.schedule()
+	}
 	return err
 }
 

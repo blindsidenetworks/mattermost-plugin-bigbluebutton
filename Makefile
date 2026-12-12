@@ -117,15 +117,15 @@ deploy:
 	echo "Installing plugin via API"
 
 	echo "Authenticating admin user..." && \
-	TOKEN=`http --print h POST $(MM_SERVICESETTINGS_SITEURL)/api/v4/users/login login_id=$(MM_ADMIN_USERNAME) password=$(MM_ADMIN_PASSWORD) X-Requested-With:"XMLHttpRequest" | grep Token | cut -f2 -d' '` && \
-	http GET $(MM_SERVICESETTINGS_SITEURL)/api/v4/users/me Authorization:"Bearer $$TOKEN" > /dev/null && \
+	TOKEN=$$(curl --silent --show-error --fail -D - -o /dev/null -H 'Content-Type: application/json' -H 'X-Requested-With: XMLHttpRequest' --data '{"login_id":"$(MM_ADMIN_USERNAME)","password":"$(MM_ADMIN_PASSWORD)"}' $(MM_SERVICESETTINGS_SITEURL)/api/v4/users/login | awk 'tolower($$1) == "token:" {gsub("\r", "", $$2); print $$2}') && test -n "$$TOKEN" && \
+	curl --silent --show-error --fail -H "Authorization: Bearer $$TOKEN" $(MM_SERVICESETTINGS_SITEURL)/api/v4/users/me > /dev/null && \
 	echo "Deleting existing plugin..." && \
-	http DELETE $(MM_SERVICESETTINGS_SITEURL)/api/v4/plugins/$(PLUGINNAME) Authorization:"Bearer $$TOKEN" > /dev/null && \
+	curl --silent --show-error --fail -X DELETE -H "Authorization: Bearer $$TOKEN" $(MM_SERVICESETTINGS_SITEURL)/api/v4/plugins/$(PLUGINNAME) > /dev/null && \
 	echo "Uploading plugin..." && \
-	http --check-status --form POST $(MM_SERVICESETTINGS_SITEURL)/api/v4/plugins plugin@dist/$(PLUGINNAME)_$(PLATFORM)_amd64.tar.gz Authorization:"Bearer $$TOKEN" > /dev/null && \
+	curl --silent --show-error --fail -H "Authorization: Bearer $$TOKEN" -F plugin=@dist/$(PLUGINNAME)_$(PLATFORM)_amd64.tar.gz $(MM_SERVICESETTINGS_SITEURL)/api/v4/plugins > /dev/null && \
 	echo "Enabling uploaded plugin..." && \
-	http POST $(MM_SERVICESETTINGS_SITEURL)/api/v4/plugins/$(PLUGINNAME)/enable Authorization:"Bearer $$TOKEN" > /dev/null && \
+	curl --silent --show-error --fail -X POST -H "Authorization: Bearer $$TOKEN" $(MM_SERVICESETTINGS_SITEURL)/api/v4/plugins/$(PLUGINNAME)/enable > /dev/null && \
 	echo "Logging out admin user..." && \
-	http POST $(MM_SERVICESETTINGS_SITEURL)/api/v4/users/logout Authorization:"Bearer $$TOKEN" > /dev/null && \
+	curl --silent --show-error --fail -X POST -H "Authorization: Bearer $$TOKEN" $(MM_SERVICESETTINGS_SITEURL)/api/v4/users/logout > /dev/null && \
 	echo "Plugin uploaded successfully"
 

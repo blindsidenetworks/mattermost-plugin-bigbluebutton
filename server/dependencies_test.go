@@ -139,11 +139,16 @@ func TestPublicConfigurationOmitsCredentials(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &flags); err != nil {
 		t.Fatal(err)
 	}
-	if flags["ALLOW_RECORDINGS"] != true || flags["ALLOW_EXTERNAL_USERS"] != true {
+	if flags["ALLOW_RECORDINGS"] != true {
 		t.Fatalf("public flags missing: %v", flags)
 	}
 	if _, found := flags["SALT"]; found {
 		t.Fatal("secret field exposed")
+	}
+	for _, adminSetting := range []string{"ADMINONLY", "PROCESS_RECORDINGS", "ALLOW_EXTERNAL_USERS"} {
+		if _, found := flags[adminSetting]; found {
+			t.Fatalf("admin setting %q exposed: %v", adminSetting, flags)
+		}
 	}
 }
 

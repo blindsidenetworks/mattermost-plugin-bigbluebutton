@@ -5,7 +5,7 @@ jobs:
   build:
     docker:
       - image: cimg/go:1.27.4-node
-    working_directory: /go/src/github.com/blindsidenetworks/mattermost-plugin-bigbluebutton
+    working_directory: ~/project
     steps:
       - checkout
       - run:
@@ -14,8 +14,12 @@ jobs:
             set -e
             wget -qO- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
             export NVM_DIR="$HOME/.nvm"
+            # nvm may try to use the .nvmrc version while it is being sourced,
+            # before that version has been installed. Don't let that stop setup.
+            set +e
             [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
             [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
+            set -e
             nvm install
             nvm alias default "$(cat .nvmrc)"
             npm install --global npm@12.2.3
@@ -37,7 +41,7 @@ jobs:
   release:
     docker:
       - image: cimg/go:1.27.4-node
-    working_directory: /go/src/github.com/blindsidenetworks/mattermost-plugin-bigbluebutton
+    working_directory: ~/project
     steps:
       - checkout
       - attach_workspace:
@@ -48,8 +52,12 @@ jobs:
             set -e
             wget -qO- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash
             export NVM_DIR="$HOME/.nvm"
+            # nvm may try to use the .nvmrc version while it is being sourced,
+            # before that version has been installed. Don't let that stop setup.
+            set +e
             [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
             [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
+            set -e
             nvm install
             nvm alias default "$(cat .nvmrc)"
             npm install --global npm@12.2.3
