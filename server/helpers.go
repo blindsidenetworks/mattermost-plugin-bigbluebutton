@@ -73,7 +73,11 @@ func (p *Plugin) PopulateMeeting(
 
 	callbackURL = *siteConfig.ServiceSettings.SiteURL
 	if !strings.HasPrefix(callbackURL, "http") {
-		callbackURL = "http:// " + callbackURL
+		callbackURL = "http://" + callbackURL
+	}
+	parsedSiteURL, parseErr := url.Parse(callbackURL)
+	if parseErr != nil {
+		return fmt.Errorf("invalid Site URL: %w", parseErr)
 	}
 
 	m.MeetingID_ = GenerateRandomID()
@@ -83,8 +87,7 @@ func (p *Plugin) PopulateMeeting(
 	m.AllowStartStopRecording = p.config().AllowRecordings && allowRecording
 	m.AutoStartRecording = false
 	m.Meta = description
-	var RedirectUrl *url.URL
-	RedirectUrl, _ = url.Parse(callbackURL)
+	RedirectUrl := *parsedSiteURL
 	RedirectUrl.Path += "/plugins/bigbluebutton/redirect"
 	StringRedirectUrl := RedirectUrl.String()
 	m.LogoutURL = StringRedirectUrl
@@ -92,31 +95,21 @@ func (p *Plugin) PopulateMeeting(
 	m.ValidToken = GenerateRandomID()
 
 	var recordingcallbackurl string
-	var Url *url.URL
-	Url, _ = url.Parse(callbackURL)
+	Url := *parsedSiteURL
 	Url.Path += "/plugins/bigbluebutton/recordingready"
 	recordingcallbackurl = Url.String()
 	m.Meta_bbb_recording_ready_url = recordingcallbackurl
 
 	m.Meta_channelid = channelId
 
-	var UrlEnd *url.URL
-	UrlEnd, _ = url.Parse(callbackURL)
+	UrlEnd := *parsedSiteURL
 	UrlEnd.Path += "/plugins/bigbluebutton/meetingendedcallback/" + m.MeetingID_ + "/" + m.ValidToken
 	Endmeetingcallback := UrlEnd.String()
 	m.Meta_endcallbackurl = Endmeetingcallback
 
 	m.Meta_bbb_origin = "Mattermost"
 	m.Meta_bbb_origin_version = helpers.PluginVersion
-	if siteConfig.ServiceSettings.SiteURL != nil {
-		siteURL, parseErr := url.Parse(*siteConfig.ServiceSettings.SiteURL)
-		if parseErr != nil {
-			return parseErr
-		}
-		m.Meta_bbb_origin_server_name = siteURL.Hostname()
-	} else {
-		return errors.New("SiteURL not set")
-	}
+	m.Meta_bbb_origin_server_name = parsedSiteURL.Hostname()
 
 	user, err := p.API.GetUser(userId)
 	if err != nil {

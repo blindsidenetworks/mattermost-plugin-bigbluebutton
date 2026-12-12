@@ -54,6 +54,7 @@ export default class Root extends React.PureComponent {
 			profilePicUrl: '',
 			channelURL: ''
 		};
+		this.missingPopoverTargetCloseRequested = false;
 	}
 
 	handleClose = () => {
@@ -77,6 +78,16 @@ export default class Root extends React.PureComponent {
 	componentDidUpdate(prevProps) {
 		if (!this.props.pluginConfig.ALLOW_RECORDINGS && !prevProps.visible && this.props.visible) {
 			this.startMeeting(false);
+		}
+
+		// Mattermost moves app bar buttons into its overflow menu when the
+		// header is crowded. Close the popover if its anchor is no longer rendered.
+		const popoverTarget = this.getPopoverTarget();
+		if (!this.props.visible || popoverTarget) {
+			this.missingPopoverTargetCloseRequested = false;
+		} else if (!this.missingPopoverTargetCloseRequested) {
+			this.missingPopoverTargetCloseRequested = true;
+			this.close_the_popover();
 		}
 	}
 

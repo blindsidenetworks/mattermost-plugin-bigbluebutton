@@ -219,7 +219,11 @@ func (p *Plugin) handleCreateMeeting(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	defer r.Body.Close()
 	var request RequestCreateMeetingJSON
-	_ = json.Unmarshal(body, &request)
+	if err := json.Unmarshal(body, &request); err != nil {
+		http.Error(w, "invalid create meeting request", http.StatusBadRequest)
+		return
+	}
+	request.UserId = r.Header.Get(userIDHeaderName)
 
 	meetingpointer := new(dataStructs.MeetingRoom)
 	var err error
@@ -230,7 +234,7 @@ func (p *Plugin) handleCreateMeeting(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
-		http.Error(w, "Please provide a 'Site URL' in Settings > General > Configuration.", http.StatusUnprocessableEntity)
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 
@@ -258,8 +262,14 @@ func (p *Plugin) handleJoinInvite(w http.ResponseWriter, r *http.Request) {
 	var payload *joinInviteRequest
 	if err := json.Unmarshal(body, &payload); err != nil {
 		p.API.LogError("Error occurred unmarshalling join invite request body. Error: " + err.Error())
+		http.Error(w, "invalid join invite request", http.StatusBadRequest)
 		return
 	}
+	if payload == nil {
+		http.Error(w, "invalid join invite request", http.StatusBadRequest)
+		return
+	}
+	payload.UserID = r.Header.Get(userIDHeaderName)
 
 	joinURL, err := p.foo(payload.MeetingID, payload.UserID)
 	if err != nil {
@@ -402,8 +412,14 @@ func (p *Plugin) handleJoinMeeting(w http.ResponseWriter, r *http.Request) {
 	var request *model.PostActionIntegrationRequest
 	if err := json.Unmarshal(body, &request); err != nil {
 		p.API.LogError("Error occurred unmarshalling join meeting request body. Error: " + err.Error())
+		http.Error(w, "invalid join meeting request", http.StatusBadRequest)
 		return
 	}
+	if request == nil {
+		http.Error(w, "invalid join meeting request", http.StatusBadRequest)
+		return
+	}
+	request.UserId = r.Header.Get(userIDHeaderName)
 
 	p.API.SendEphemeralPost(request.UserId, &model.Post{
 		ChannelId: request.ChannelId,
@@ -412,38 +428,37 @@ func (p *Plugin) handleJoinMeeting(w http.ResponseWriter, r *http.Request) {
 		Message:   "Generating meeting link...",
 	})
 
-	meetingID := request.Context[meetingIDContextKey].(string)
+	meetingID, ok := request.Context[meetingIDContextKey].(string)
+	if !ok || meetingID == "" {
+		http.Error(w, "meeting ID is required", http.StatusBadRequest)
+		return
+	}
 	meetingpointer := p.FindMeeting(meetingID)
 	if meetingpointer == nil {
-		myresp := ButtonResponseJSON{
-			Url: "error",
-		}
-		userJson, _ := json.Marshal(myresp)
-		_, _ = w.Write(userJson)
+		http.Error(w, "meeting not found", http.StatusNotFound)
 		return
-	} else {
-		joinURL, err := p.foo(meetingID, request.UserId)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		p.sendOpenMeetingWSEvent(joinURL, request.UserId, request.ChannelId)
-
-		myresp := ButtonResponseJSON{
-			Url: joinURL,
-		}
-		userJson, _ := json.Marshal(myresp)
-		p.API.SendEphemeralPost(request.UserId, &model.Post{
-			ChannelId: request.ChannelId,
-			Type:      model.PostTypeEphemeral,
-			RootId:    request.PostId,
-			Message:   fmt.Sprintf("Join the BBB meeting [here](%s)", joinURL),
-		})
-
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(userJson)
 	}
+	joinURL, err := p.foo(meetingID, request.UserId)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	p.sendOpenMeetingWSEvent(joinURL, request.UserId, request.ChannelId)
+
+	myresp := ButtonResponseJSON{
+		Url: joinURL,
+	}
+	userJson, _ := json.Marshal(myresp)
+	p.API.SendEphemeralPost(request.UserId, &model.Post{
+		ChannelId: request.ChannelId,
+		Type:      model.PostTypeEphemeral,
+		RootId:    request.PostId,
+		Message:   fmt.Sprintf("Join the BBB meeting [here](%s)", joinURL),
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(userJson)
 }
 
 func (p *Plugin) sendOpenMeetingWSEvent(joinURL, userID, channelID string) {
@@ -689,10 +704,24 @@ func (p *Plugin) handleEndMeeting(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	defer r.Body.Close()
 	var request *model.PostActionIntegrationRequest
-	_ = json.Unmarshal(body, &request)
+	if err := json.Unmarshal(body, &request); err != nil || request == nil {
+		http.Error(w, "invalid end meeting request", http.StatusBadRequest)
+		return
+	}
+	request.UserId = r.Header.Get(userIDHeaderName)
 
-	meetingID := request.Context[meetingIDContextKey].(string)
+	meetingID, ok := request.Context[meetingIDContextKey].(string)
+	if !ok || meetingID == "" {
+		http.Error(w, "meeting ID is required", http.StatusBadRequest)
+		return
+	}
 	meetingpointer := p.FindMeeting(meetingID)
+	if meetingpointer == nil {
+		response, _ := json.Marshal(model.PostActionIntegrationResponse{EphemeralText: "meeting has already ended"})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(response)
+		return
+	}
 
 	post, err := p.API.GetPost(meetingpointer.PostId)
 	if err != nil {
@@ -719,21 +748,6 @@ func (p *Plugin) handleEndMeeting(w http.ResponseWriter, r *http.Request) {
 	}
 
 	post.AddProp(propKeyEndedBy, user.Id)
-
-	if meetingpointer == nil {
-		if err := p.cleanupForEndMeeting(post); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		myresp := model.PostActionIntegrationResponse{
-			EphemeralText: "meeting has already ended",
-		}
-
-		userJson, _ := json.Marshal(myresp)
-		_, _ = w.Write(userJson)
-		return
-	}
 
 	if _, err := bbbAPI.EndMeeting(meetingpointer.MeetingID_, meetingpointer.ModeratorPW_); err != nil {
 		var myresp model.PostActionIntegrationResponse
